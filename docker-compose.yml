@@ -1,0 +1,67 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: newslens-postgres
+    environment:
+      POSTGRES_USER: newslens
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: newslens
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U newslens"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - newslens-network
+
+  backend:
+    build:
+      context: ./Backend
+      dockerfile: Dockerfile
+    container_name: newslens-backend
+    environment:
+      DATABASE_URL: postgresql://newslens:password@postgres:5432/newslens
+      NEWS_API_KEY: ${NEWS_API_KEY:-your_key_here}
+      PORT: 5000
+      NODE_ENV: production
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./Backend:/app
+      - /app/node_modules
+    networks:
+      - newslens-network
+    command: sh -c "npx prisma migrate deploy && npm start"
+
+  frontend:
+    build:
+      context: ./Frontend
+      dockerfile: Dockerfile
+    container_name: newslens-frontend
+    ports:
+      - "5173:5173"
+    environment:
+      VITE_API_URL: http://backend:5000/api
+    depends_on:
+      - backend
+    networks:
+      - newslens-network
+    volumes:
+      - ./Frontend:/app
+      - /app/node_modules
+
+volumes:
+  postgres_data:
+
+networks:
+  newslens-network:
+    driver: bridge
