@@ -19,7 +19,7 @@ async def get_articles(
     db: Session = Depends(get_db),
 ):
     """List articles with optional pagination, search, and category filtering"""
-    query = db.query(Article)
+    query = db.query(Article).filter(Article.language == "en")
 
     if search:
         search_term = f"%{search}%"
@@ -31,7 +31,8 @@ async def get_articles(
         )
 
     if category:
-        query = query.filter(Article.category.any(category))
+        from sqlalchemy import func
+        query = query.filter(func.array_contains(Article.category, category))
 
     total = query.count()
     articles = query.order_by(Article.published.desc()).offset(skip).limit(take).all()
@@ -62,7 +63,7 @@ async def search_articles(
 ):
     """Full-text search across articles"""
     search_term = f"%{q}%"
-    query = db.query(Article).filter(
+    query = db.query(Article).filter(Article.language == "en").filter(
         or_(
             Article.title.ilike(search_term),
             Article.description.ilike(search_term),
@@ -88,7 +89,10 @@ async def get_category_articles(
     db: Session = Depends(get_db),
 ):
     """Get articles by category"""
-    query = db.query(Article).filter(Article.category.any(category_name))
+    from sqlalchemy import func
+    query = db.query(Article).filter(Article.language == "en").filter(
+        func.array_contains(Article.category, category_name)
+    )
 
     total = query.count()
     articles = query.order_by(Article.published.desc()).offset(skip).limit(take).all()

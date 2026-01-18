@@ -9,7 +9,7 @@ SQLALCHEMY_DATABASE_URL = DATABASE_URL
 
 # API Keys
 NEWS_API_KEY = os.getenv("NEWS_API_KEY", "")
-NEWS_API_BASE_URL = "https://api.mediastack.com/v1/news"
+NEWS_API_BASE_URL = "https://api.currentsapi.services/v1"
 
 # App
 DEBUG = os.getenv("DEBUG", "False").lower() == "true"

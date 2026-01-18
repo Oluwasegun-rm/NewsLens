@@ -80,78 +80,102 @@ SAMPLE_ARTICLES = [
 ]
 
 
-def fetch_from_mediastack(db: Session):
-    """Fetch articles from mediastack API"""
+def fetch_from_currentsapi(db: Session):
+    """Fetch articles from currentsapi by categories"""
     if not NEWS_API_KEY:
-        logger.warning("⚠️  NEWS_API_KEY not configured. Skipping mediastack fetch.")
+        logger.warning("⚠️  NEWS_API_KEY not configured. Skipping currentsapi fetch.")
         return 0
 
+    # Supported categories to fetch
+    categories = ["tech", "business", "science", "health", "sports"]
+
     try:
-        logger.info("Fetching articles from mediastack API...")
-        params = {
-            "access_key": NEWS_API_KEY,
-            "limit": 100,
-            "sort": "published_desc",
-        }
+        total_count = 0
+        logger.info("Fetching articles from currentsapi...")
+        
+        for category in categories:
+            logger.info(f"Fetching {category} articles...")
+            params = {
+                "apikey": NEWS_API_KEY,
+                "category": category,
+                "limit": 50,
+                "language": "en",
+            }
 
-        response = requests.get(NEWS_API_BASE_URL, params=params, timeout=10)
-        response.raise_for_status()
-        data = response.json()
+            url = f"{NEWS_API_BASE_URL}/latest-news"
+            response = requests.get(url, params=params, timeout=10)
+            response.raise_for_status()
+            data = response.json()
 
-        if not data.get("data"):
-            logger.info("No articles found from mediastack API")
-            return 0
-
-        count = 0
-        for item in data.get("data", []):
-            try:
-                # Upsert article based on URL
-                article = db.query(Article).filter(Article.url == item.get("url")).first()
-
-                article_data = {
-                    "title": item.get("title", ""),
-                    "description": item.get("description"),
-                    "url": item.get("url", ""),
-                    "author": item.get("author"),
-                    "image": item.get("image"),
-                    "language": item.get("language", "en"),
-                    "category": [item.get("category", "general")],
-                    "published": datetime.fromisoformat(
-                        item.get("published_at", datetime.utcnow().isoformat()).replace("Z", "+00:00")
-                    ),
-                }
-
-                if article:
-                    # Update existing
-                    for key, value in article_data.items():
-                        setattr(article, key, value)
-                else:
-                    # Create new
-                    article = Article(**article_data)
-                    db.add(article)
-
-                count += 1
-            except Exception as e:
-                logger.error(f"Error processing article: {e}")
+            if not data.get("news"):
+                logger.info(f"No articles found for {category}")
                 continue
 
-        db.commit()
-        logger.info(f"✅ Successfully fetched {count} articles from mediastack")
-        return count
+            count = 0
+            for item in data.get("news", []):
+                try:
+                    # Skip non-English articles
+                    if item.get("language") != "en":
+                        continue
+
+                    # Upsert article based on URL
+                    article = db.query(Article).filter(Article.url == item.get("url")).first()
+
+                    # Currentsapi already uses our category names
+                    api_category = item.get("category", ["general"])[0] if item.get("category") else "general"
+
+                    # Parse currentsapi date format: "2019-08-04 14:22:08 +0000"
+                    published_str = item.get("published", datetime.utcnow().isoformat())
+                    try:
+                        published = datetime.strptime(published_str, "%Y-%m-%d %H:%M:%S %z")
+                    except:
+                        published = datetime.utcnow().replace(tzinfo=None)
+
+                    article_data = {
+                        "title": item.get("title", ""),
+                        "description": item.get("description"),
+                        "url": item.get("url", ""),
+                        "author": item.get("author"),
+                        "image": item.get("image"),
+                        "language": item.get("language", "en"),
+                        "category": [api_category],
+                        "published": published,
+                    }
+
+                    if article:
+                        # Update existing
+                        for key, value in article_data.items():
+                            setattr(article, key, value)
+                    else:
+                        # Create new
+                        article = Article(**article_data)
+                        db.add(article)
+
+                    count += 1
+                except Exception as e:
+                    logger.error(f"Error processing article: {e}")
+                    continue
+
+            db.commit()
+            logger.info(f"✅ Fetched {count} {category} articles")
+            total_count += count
+
+        logger.info(f"✅ Successfully fetched {total_count} articles from currentsapi")
+        return total_count
 
     except Exception as e:
-        logger.error(f"Error fetching from mediastack: {e}")
+        logger.error(f"Error fetching from currentsapi: {e}")
         return 0
 
 
 def seed_database():
-    """Seed the database with articles from mediastack or sample data"""
+    """Seed the database with articles from currentsapi or sample data"""
     db = SessionLocal()
     try:
-        # Try to fetch from mediastack first
-        mediastack_count = fetch_from_mediastack(db)
+        # Try to fetch from currentsapi first
+        currentsapi_count = fetch_from_currentsapi(db)
 
-        if mediastack_count == 0:
+        if currentsapi_count == 0:
             # Fall back to sample articles
             logger.info("📝 Using sample articles as fallback...")
             for article_data in SAMPLE_ARTICLES:
