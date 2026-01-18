@@ -1,9 +1,15 @@
 #!/bin/bash
 
 echo "🛑 Stopping NewsLens containers..."
+echo ""
+
+# Stop all containers
 docker-compose down
 
-echo "✅ Containers stopped."
+echo "✅ All containers stopped."
 echo ""
-echo "To remove all data (including database), run:"
-echo "docker-compose down -v"
+echo "Options:"
+echo "  Restart:              ./start.sh"
+echo "  Remove data:          docker-compose down -v"
+echo "  View logs:            docker-compose logs -f"
+echo "  Check status:         docker-compose ps"
